@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>発表者ランダム選出アプリ - くす玉エディション</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      background: radial-gradient(circle at top, #fffbeb 0%, #fef3c7 50%, #fde68a 100%);
+      overflow-x: hidden;
+    }
+
+    /* くす玉のアニメーション用カスタムスタイル */
+    .kusudama-container {
+      position: relative;
+      width: 240px;
+      height: 240px;
+      margin: 0 auto;
+      perspective: 1000px;
+    }
+
+    /* 吊り紐 */
+    .kusudama-rope {
+      position: absolute;
+      top: -40px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 8px;
+      height: 45px;
+      background: repeating-linear-gradient(
+        45deg,
+        #ef4444,
+        #ef4444 6px,
+        #ffffff 6px,
+        #ffffff 12px
+      );
+      border-radius: 4px;
+      z-index: 5;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+
+    /* くす玉の左半球・右半球 */
+    .kusudama-half {
+      position: absolute;
+      top: 0;
+      width: 120px;
+      height: 240px;
+      overflow: hidden;
+      transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+      z-index: 20;
+    }
+
+    .kusudama-left {
+      left: 0;
+      transform-origin: top right;
+      border-radius: 120px 0 0 120px;
+    }
+
+    .kusudama-right {
+      right: 0;
+      transform-origin: top left;
+      border-radius: 0 120px 120px 0;
+    }
+
+    /* 球体の装飾（お花紙風グラデーション＆模様） */
+    .kusudama-sphere {
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fcd34d, #f59e0b 60%, #d97706 100%);
+      box-shadow: inset -10px -10px 25px rgba(180, 83, 9, 0.5),
+                  inset 10px 10px 25px rgba(255, 255, 255, 0.6);
+      position: relative;
+    }
+
+    .kusudama-right .kusudama-sphere {
+      margin-left: -120px;
+    }
+
+    /* くす玉の花飾り模様 */
+    .kusudama-sphere::before {
+      content: '';
+      position: absolute;
+      inset: 12px;
+      border-radius: 50%;
+      border: 4px dashed rgba(255, 255, 255, 0.65);
+    }
+
+    .kusudama-sphere::after {
+      content: '祝';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 3.5rem;
+      font-weight: 800;
+      color: rgba(220, 38, 38, 0.25);
+      pointer-events: none;
+    }
+
+    /* 割れた状態 */
+    .kusudama-container.open .kusudama-left {
+      transform: rotate(38deg) translate(-18px, 10px);
+    }
+
+    .kusudama-container.open .kusudama-right {
+      transform: rotate(-38deg) translate(18px, 10px);
+    }
+
+    /* 揺れるアニメーション（待機中・選出直前） */
+    @keyframes wobble {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-6deg); }
+      40% { transform: rotate(6deg); }
+      60% { transform: rotate(-4deg); }
+      80% { transform: rotate(4deg); }
+    }
+
+    .kusudama-shaking {
+      animation: wobble 0.5s ease-in-out;
+    }
+
+    /* 垂れ幕（発表者名表示） */
+    .banner-wrapper {
+      position: absolute;
+      top: 90px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 110px;
+      height: 0;
+      overflow: hidden;
+      z-index: 15;
+      transition: height 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.15s;
+      filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.18));
+    }
+
+    .kusudama-container.open .banner-wrapper {
+      height: 290px;
+    }
+
+    .banner-scroll {
+      width: 100%;
+      height: 280px;
+      background: linear-gradient(to bottom, #ffffff 0%, #fffdf7 90%, #fef3c7 100%);
+      border-left: 6px solid #ef4444;
+      border-right: 6px solid #ef4444;
+      border-bottom: 12px solid #eab308;
+      border-radius: 0 0 12px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 8px;
+      position: relative;
+    }
+
+    /* 垂れ幕の縦書きテキスト */
+    .vertical-text {
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      letter-spacing: 0.15em;
+    }
+
+    /* リボン飾り */
+    .ribbon-stream {
+      position: absolute;
+      top: 110px;
+      width: 14px;
+      height: 0;
+      z-index: 12;
+      border-radius: 0 0 8px 8px;
+      transition: height 0.8s ease-out 0.2s;
+    }
+
+    .ribbon-left {
+      left: 28px;
+      background: linear-gradient(to bottom, #ec4899, #f43f5e);
+      transform: rotate(12deg);
+    }
+
+    .ribbon-right {
+      right: 28px;
+      background: linear-gradient(to bottom, #3b82f6, #6366f1);
+      transform: rotate(-12deg);
+    }
+
+    .kusudama-container.open .ribbon-stream {
+      height: 190px;
+    }
+
+    /* 紙吹雪用フルスクリーンキャンバス */
+    #confetti-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between py-6 px-4 text-slate-800 select-none">
+
+  <!-- 紙吹雪アニメーション用キャンバス -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- ヘッダー -->
+  <header class="text-center z-10 mt-2">
+    <span class="inline-block bg-red-600 text-white text-xs sm:text-sm font-bold px-3 py-1 rounded-full shadow-sm mb-2 tracking-wider">
+      🎉 ドキドキ発表順決定ツール
+    </span>
+    <h1 class="text-2xl sm:text-4xl font-extrabold text-amber-900 tracking-tight drop-shadow-sm">
+      発表者ランダム選出
+    </h1>
+    <p class="text-xs sm:text-sm text-amber-800/80 mt-1">
+      「選出」ボタンを押すと、くす玉が割れて次の発表者が登場します！
+    </p>
+  </header>
+
+  <!-- メインステージ：くす玉エリア -->
+  <main class="w-full max-w-2xl flex flex-col items-center my-auto py-4 z-10">
+    
+    <!-- くす玉本体と垂れ幕 -->
+    <div class="h-[390px] flex items-start justify-center pt-8 w-full">
+      <div id="kusudama" class="kusudama-container">
+        <!-- 吊り紐 -->
+        <div class="kusudama-rope"></div>
+
+        <!-- 飾りリボン -->
+        <div class="ribbon-stream ribbon-left"></div>
+        <div class="ribbon-stream ribbon-right"></div>
+
+        <!-- 垂れ幕（発表者名） -->
+        <div class="banner-wrapper">
+          <div class="banner-scroll">
+            <span id="order-badge" class="bg-amber-500 text-white text-xs font-bold px-2 py-0.5 rounded-full mb-2 shadow-sm">
+              第1番目
+            </span>
+            <div id="presenter-name" class="vertical-text text-3xl sm:text-4xl font-extrabold text-red-600 leading-none py-1">
+              佐藤
+            </div>
+            <span class="text-xs font-bold text-slate-500 mt-2">さん</span>
+          </div>
+        </div>
+
+        <!-- くす玉 左半分 -->
+        <div class="kusudama-half kusudama-left">
+          <div class="kusudama-sphere"></div>
+        </div>
+
+        <!-- くす玉 右半分 -->
+        <div class="kusudama-half kusudama-right">
+          <div class="kusudama-sphere"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 操作ボタンエリア -->
+    <div class="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-md mt-2">
+      <button id="pick-btn" type="button"
+        class="w-full sm:w-auto flex-1 bg-gradient-to-b from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 active:translate-y-0.5 text-white font-extrabold text-lg sm:text-xl py-4 px-8 rounded-2xl shadow-lg shadow-red-500/30 border-b-4 border-red-800 transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none">
+        <span>🎊</span>
+        <span id="pick-btn-text">選出する（残り5名）</span>
+      </button>
+
+      <button id="reset-btn" type="button"
+        class="w-full sm:w-auto bg-white hover:bg-amber-50 active:translate-y-0.5 text-amber-900 font-bold text-sm sm:text-base py-4 px-5 rounded-2xl shadow border border-amber-300 transition-all cursor-pointer flex items-center justify-center gap-1.5"
+        title="新しい5名の候補者でやり直します">
+        <span>🔄</span>
+        <span>候補者リセット</span>
+      </button>
+    </div>
+
+    <!-- 候補者一覧＆選出済みリストパネル -->
+    <section class="w-full bg-white/85 backdrop-blur-sm rounded-3xl p-4 sm:p-6 shadow-md border border-amber-200/80 mt-6">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm sm:text-base font-extrabold text-amber-900 flex items-center gap-1.5">
+          <span>📋</span>
+          <span>今回の発表候補者（5名）</span>
+        </h2>
+        <span id="status-text" class="text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full">
+          選出待ち
+        </span>
+      </div>
+
+      <!-- 5名のカードグリッド -->
+      <div id="candidates-grid" class="grid grid-cols-5 gap-2 sm:gap-3">
+        <!-- JavaScriptで動的に生成 -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- フッター -->
+  <footer class="text-center text-xs text-amber-800/60 z-10">
+    ※ 候補者の苗字はリセットするたびにランダムに生成されます
+  </footer>
+
+  <script>
+    /**
+     * 日本の代表的な苗字データプール
+     */
+    const JAPANESE_SURNAMES = [
+      '佐藤', '鈴木', '高橋', '田中', '伊藤',
+      '渡辺', '山本', '中村', '小林', '加藤',
+      '吉田', '山田', '佐々木', '山口', '松本',
+      '井上', '木村', '林', '斎藤', '清水',
+      '山崎', '森', '池田', '橋本', '阿部',
+      '石川', '山下', '中島', '石井', '小川',
+      '前田', '岡田', '長谷川', '藤田', '後藤',
+      '近藤', '村上', '遠藤', '青木', '坂本'
+    ];
+
+    /**
+     * アプリケーション状態管理
+     */
+    const state = {
+      candidates: [],      // 今回の5名の候補者リスト
+      remaining: [],       // 未選出の候補者
+      selectedOrder: [],   // 選出された順番のリスト
+      isAnimating: false   // アニメーション中フラグ
+    };
+
+    // DOM要素の取得
+    const kusudamaEl = document.getElementById('kusudama');
+    const presenterNameEl = document.getElementById('presenter-name');
+    const orderBadgeEl = document.getElementById('order-badge');
+    const pickBtn = document.getElementById('pick-btn');
+    const pickBtnText = document.getElementById('pick-btn-text');
+    const resetBtn = document.getElementById('reset-btn');
+    const candidatesGrid = document.getElementById('candidates-grid');
+    const statusText = document.getElementById('status-text');
+
+    /**
+     * 紙吹雪（Confetti）パーティクルシステム
+     */
+    const canvas = document.getElementById('confetti-canvas');
+    const ctx = canvas.getContext('2d');
+    let confettiParticles = [];
+    let animationFrameId = null;
+
+    // キャンバスサイズをウィンドウに合わせる
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // 紙吹雪カラーパレット
+    const CONFETTI_COLORS = [
+      '#ef4444', '#f59e0b', '#eab308', '#10b981',
+      '#3b82f6', '#8b5cf6', '#ec4899', '#f97316'
+    ];
+
+    /**
+     * くす玉の位置から紙吹雪を大量発生させる
+     */
+    function spawnConfetti() {
+      const rect = kusudamaEl.getBoundingClientRect();
+      const originX = rect.left + rect.width / 2;
+      const originY = rect.top + rect.height / 2;
+
+      for (let i = 0; i < 110; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 3 + Math.random() * 9;
+        confettiParticles.push({
+          x: originX + (Math.random() - 0.5) * 40,
+          y: originY + (Math.random() - 0.5) * 30,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 3, // 少し上向きに弾ける
+          sizeW: 8 + Math.random() * 7,
+          sizeH: 5 + Math.random() * 5,
+          color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+          rotation: Math.random() * 360,
+          rotationSpeed: (Math.random() - 0.5) * 12,
+          wobble: Math.random() * Math.PI * 2,
+          wobbleSpeed: 0.05 + Math.random() * 0.08,
+          gravity: 0.14 + Math.random() * 0.08,
+          drag: 0.985,
+          opacity: 1
+        });
+      }
+
+      if (!animationFrameId) {
+        updateConfetti();
+      }
+    }
+
+    /**
+     * 紙吹雪の描画・更新ループ
+     */
+    function updateConfetti() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.gravity;
+        p.wobble += p.wobbleSpeed;
+
+        // ヒラヒラと左右に揺れながら落ちる動き
+        p.x += p.vx + Math.sin(p.wobble) * 1.5;
+        p.y += p.vy;
+        p.rotation += p.rotationSpeed;
+
+        // 画面下部に近づいたらフェードアウト
+        if (p.y > canvas.height - 80) {
+          p.opacity -= 0.03;
+        }
+
+        if (p.opacity <= 0 || p.y > canvas.height + 20) {
+          confettiParticles.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rotation * Math.PI) / 180);
+        // 紙のひらひら感を表現するスケール変形
+        ctx.scale(1, Math.cos(p.wobble));
+        ctx.globalAlpha = Math.max(0, p.opacity);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.sizeW / 2, -p.sizeH / 2, p.sizeW, p.sizeH);
+        ctx.restore();
+      }
+
+      if (confettiParticles.length > 0) {
+        animationFrameId = requestAnimationFrame(updateConfetti);
+      } else {
+        animationFrameId = null;
+      }
+    }
+
+    /**
+     * 配列をシャッフルするユーティリティ（Fisher-Yates法）
+     */
+    function shuffleArray(array) {
+      const copy = [...array];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    /**
+     * 5名の候補者をランダム生成して初期化
+     */
+    function initCandidates() {
+      const shuffled = shuffleArray(JAPANESE_SURNAMES);
+      state.candidates = shuffled.slice(0, 5);
+      state.remaining = [...state.candidates];
+      state.selectedOrder = [];
+      state.isAnimating = false;
+
+      // くす玉を閉じた状態にリセット
+      kusudamaEl.classList.remove('open', 'kusudama-shaking');
+      confettiParticles = [];
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      updateUI();
+    }
+
+    /**
+     * UIの表示更新
+     */
+    function updateUI() {
+      const remCount = state.remaining.length;
+
+      // ボタンのテキストと有効/無効状態
+      if (remCount > 0) {
+        pickBtn.disabled = false;
+        pickBtnText.textContent = `選出する（残り${remCount}名）`;
+      } else {
+        pickBtn.disabled = true;
+        pickBtnText.textContent = '全員の選出が完了しました！';
+      }
+
+      // ステータステキスト
+      if (state.selectedOrder.length === 0) {
+        statusText.textContent = '選出待ち（全5名）';
+      } else if (remCount > 0) {
+        statusText.textContent = `${state.selectedOrder.length}名選出済み / 残り${remCount}名`;
+      } else {
+        statusText.textContent = '🎉 全員決定！';
+      }
+
+      // 5名の候補者カード描画
+      candidatesGrid.innerHTML = '';
+      state.candidates.forEach((name) => {
+        const orderIndex = state.selectedOrder.indexOf(name);
+        const isSelected = orderIndex !== -1;
+
+        const card = document.createElement('div');
+        card.className = isSelected
+          ? 'relative flex flex-col items-center justify-center py-3 px-1 rounded-2xl bg-gradient-to-b from-amber-100 to-amber-200 border-2 border-amber-500 shadow-sm transition-all duration-300'
+          : 'relative flex flex-col items-center justify-center py-3 px-1 rounded-2xl bg-slate-50 border border-slate-200 text-slate-600 transition-all duration-300';
+
+        // 順番バッジ
+        const badge = document.createElement('span');
+        if (isSelected) {
+          badge.className = 'text-[10px] sm:text-xs font-extrabold bg-red-600 text-white px-2 py-0.5 rounded-full mb-1 shadow-xs';
+          badge.textContent = `${orderIndex + 1}番目`;
+        } else {
+          badge.className = 'text-[10px] sm:text-xs font-bold bg-slate-200 text-slate-500 px-2 py-0.5 rounded-full mb-1';
+          badge.textContent = '未選出';
+        }
+
+        // 苗字テキスト
+        const nameEl = document.createElement('span');
+        nameEl.className = isSelected
+          ? 'text-sm sm:text-lg font-extrabold text-amber-950'
+          : 'text-sm sm:text-lg font-bold text-slate-700';
+        nameEl.textContent = name;
+
+        card.appendChild(badge);
+        card.appendChild(nameEl);
+        candidatesGrid.appendChild(card);
+      });
+    }
+
+    /**
+     * 「選出」ボタンクリック時の処理
+     */
+    function handlePick() {
+      if (state.isAnimating || state.remaining.length === 0) return;
+
+      state.isAnimating = true;
+      pickBtn.disabled = true;
+
+      // すでに開いている場合は一旦閉じる
+      const wasOpen = kusudamaEl.classList.contains('open');
+      if (wasOpen) {
+        kusudamaEl.classList.remove('open');
+      }
+
+      // 閉じてから揺れて割れるまでのディレイ調整
+      const closeDelay = wasOpen ? 450 : 50;
+
+      setTimeout(() => {
+        // くす玉を揺らす
+        kusudamaEl.classList.add('kusudama-shaking');
+
+        setTimeout(() => {
+          kusudamaEl.classList.remove('kusudama-shaking');
+
+          // 残りの候補者からランダムに1名選出
+          const randomIndex = Math.floor(Math.random() * state.remaining.length);
+          const chosenName = state.remaining[randomIndex];
+
+          // 状態更新
+          state.remaining.splice(randomIndex, 1);
+          state.selectedOrder.push(chosenName);
+          const currentOrder = state.selectedOrder.length;
+
+          // 垂れ幕の内容を更新
+          orderBadgeEl.textContent = `第${currentOrder}番目`;
+          presenterNameEl.textContent = chosenName;
+
+          // くす玉をパカッと割る＆紙吹雪を発射！
+          kusudamaEl.classList.add('open');
+          spawnConfetti();
+
+          // UIリスト更新
+          updateUI();
+
+          // アニメーション完了後に連打防止ロックを解除
+          setTimeout(() => {
+            state.isAnimating = false;
+            if (state.remaining.length > 0) {
+              pickBtn.disabled = false;
+            }
+          }, 600);
+
+        }, 450); // 揺れ時間
+      }, closeDelay);
+    }
+
+    // イベントリスナー登録
+    pickBtn.addEventListener('click', handlePick);
+    resetBtn.addEventListener('click', () => {
+      if (state.isAnimating) return;
+      initCandidates();
+    });
+
+    // 初期起動
+    window.addEventListener('DOMContentLoaded', initCandidates);
+  </script>
+</body>
+</html>
